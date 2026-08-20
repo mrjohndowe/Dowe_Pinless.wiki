@@ -7,4 +7,3 @@
 - [[Backup Recovery Codes|Backup-Recovery-Codes]]
 - [[Development]]
 - [[Changelog]]
-

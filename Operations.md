@@ -1,26 +1,57 @@
-# Operations
+<!-- Generated from docs/Operations.md. Edit the source file in the main repository. -->
 
-The authoritative operational guide is maintained in [`docs/Operations.md`](https://github.com/mrjohndowe/Dowe_Pinless/blob/main/docs/Operations.md).
+# Building and operating Dowe Pinless
 
 ## Prerequisites
 
-- Disposable Windows 10/11 x64 virtual machine with a snapshot
-- Visual Studio 18, Desktop development with C++, MSVC v145, and a Windows 10/11 SDK
-- Separate local administrator account with a tested password
-- Verified external BitLocker recovery key when BitLocker is enabled
+- Disposable Windows 10/11 x64 VM with a snapshot.
+- Visual Studio 18 with **Desktop development with C++**, MSVC v145, and a Windows 10/11 SDK.
+- A separate local administrator account with a tested password.
+- If BitLocker is enabled, a verified recovery key stored outside the VM.
 
-## Build and install
+Build `DowePinless.sln` in `Release|x64`. Run `Install-DowePinless.ps1` elevated and point
+`-BuildDirectory` at the folder containing the three binaries. The script installs the local
+service and registers only the Dowe Pinless provider CLSID. It does not filter other providers.
 
-Build `DowePinless.sln` as `Release|x64`, then run from an elevated PowerShell session:
+## Enrollment and validation
 
-```powershell
-.\installer\Install-DowePinless.ps1 -BuildDirectory .\x64\Release
-& "$env:ProgramFiles\Dowe Pinless\DowePinlessEnroll.exe"
-```
+Run `DowePinlessEnroll.exe` from an elevated interactive console. Enrollment is intentionally
+explicit and offers three setup choices: a locally rendered QR code, the Base32 secret key for
+manual entry, or both. The QR encoder runs inside the enrollment process; it does not contact a
+website, save an image, or send the seed over the network.
 
-The installer registers the provider and validation service. It does not disable or hide Windows password, PIN, Hello, or recovery providers.
+After adding the entry to an authenticator, enter its current six-digit value when prompted.
+Dowe Pinless validates that value against the newly generated seed before it writes anything to
+the enrollment store. Three failed confirmation attempts cancel the operation and leave the
+previous seed and recovery-code set unchanged. Only after confirmation succeeds are ten new
+recovery codes generated and the previous enrollment atomically replaced.
+
+Store all ten recovery codes offline. Run `DowePinlessEnroll.exe --verify` with two consecutive
+TOTP values. A repeated value should fail with replay status. Test one recovery code and verify
+that attempting to reuse it fails.
 
 ## Recovery and removal
 
-Use a normal Windows sign-in provider if Dowe Pinless validation is unavailable. From an elevated session, run `Uninstall-DowePinless.ps1`. Enrollment data is retained unless `-RemoveEnrollmentData` is explicitly supplied.
+If validation is unavailable, select the normal Windows password/PIN tile. From an elevated
+session, stop the service or run `Uninstall-DowePinless.ps1`. Enrollment data is preserved by
+default; `-RemoveEnrollmentData` permanently deletes it. Restart after uninstall so LogonUI
+unloads the DLL.
+
+If LogonUI becomes unstable, boot Safe Mode or Windows Recovery Environment, use the separate
+administrator/recovery path, and remove the provider registration for CLSID
+`{852F9C7D-92B2-4F93-9CCB-1B707841D702}`. Do not test first on a sole physical workstation.
+
+## Logging policy
+
+The POC emits no operational event log entries yet. Production logging should record only event
+type, timestamp, coarse result, provider version, and a non-reversible account correlation ID.
+It must never record a secret, TOTP/recovery code, DPAPI blob, QR URI, or raw IPC message.
+
+## Production exit criteria
+
+Before treating Dowe Pinless as a security product: add signed binaries/installers; strict file,
+registry, and pipe ACL tests; named-pipe client impersonation and identity binding; event logging
+with redaction tests; tamper/rollback protection; time-change handling; domain/Azure AD testing;
+secure upgrades; accessibility/localization; fuzzing; external security review; and a documented,
+drilled break-glass recovery procedure.
 
